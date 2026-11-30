@@ -2,6 +2,8 @@
 #
 #
 
+#include "config.h"
+
 	.global _start
 	.section .text
 
