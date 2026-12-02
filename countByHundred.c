@@ -1,5 +1,3 @@
-// If you're reading this, I am PROBABLY still on vacation and will work on this when I can.
-// Have a Happy Thanksgiving!!!
 #include <stdio.h>
 //Add definitions here
 #define MAX_COUNT 1000000000

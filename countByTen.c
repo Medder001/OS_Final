@@ -1,11 +1,9 @@
-// If you're reading this, I am PROBABLY still on vacation and will work on this when I can.
-// Have a Happy Thanksgiving!!!
 #include <stdio.h>
 //Add definitions here
 #define MAX_COUNT 1000000000
 
 
-void countByHundred(){
+void countByTen(){
 	// TODO: Decide how the timer interupt should work here
 	int currCount = 0;
 	while(currCount < MAX_COUNT){
