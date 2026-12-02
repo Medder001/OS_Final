@@ -23,5 +23,9 @@ o5ret_t o5_write(u32 port, u32 num_bytes, u8 *ptr_bytes) {
 }
 
 o5ret_t o5_info() {
-    o5_call(0, 0, 0, 0, 0, 0, 0, O5_CALL_INFO);
+    return o5_call(0, 0, 0, 0, 0, 0, 0, O5_CALL_INFO);
+}
+
+o5ret_t o5_pid() {
+    return o5_call(0, 0, 0, 0, 0, 0, 0, O5_CALL_PID);
 }

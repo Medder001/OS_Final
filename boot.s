@@ -139,6 +139,11 @@ handle_exception:
         bne t0, a7, 1f
         call kernel_scall_info
         j handle_exception_scall_done
+    1:  # SCALL_PID
+        li t0, 0x2B
+        bne t0, a7, 1f
+        call kernel_scall_pid
+        j handle_exception_scall_done
     1:  # End-of-O5_Calls
 
     handle_exception_scall_done:

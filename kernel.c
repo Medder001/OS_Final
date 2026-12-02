@@ -122,3 +122,9 @@ void kernel_scall_fini() {
     // no-return
 }
 
+o5ret_t kernel_scall_pid() {
+    kernel_msg("[kernel:scall_pid]\n");
+    o5ret_t ret = { .status = O5_SUCCESS, .value = kernel_id_hart };
+    return ret;
+}
+

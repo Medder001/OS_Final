@@ -4,6 +4,7 @@
 #include "strings.h"
 #include "sbi.h"
 #include "O5.h"
+#include "calls.h"
 
 void user_shell() {
     char line[256];
@@ -33,6 +34,16 @@ void user_shell() {
             o5_fini();
         } else if (str_nt_eq("info", line)) {
             o5_info();
+        } else if (str_nt_eq("pid", line)) {
+            i32 id = pid();
+            if (id < 0){
+                write_chars("[error] Failed to get PID\n");
+            } else {
+                char digits[12];
+                i32_to_chars(id, digits, sizeof digits);
+                write_chars(digits);
+                write_chars("\n");
+            }
         } else {
             write_chars("[error] Command '");
             write_chars(line);
