@@ -4,6 +4,11 @@
 #include "shell.h"
 #include "O5.h"
 
+typedef struct {
+    i32 pid;
+} process_t;
+
+
 usize kernel_id_hart = 0;
 usize kernel_ptr_dtb = 0;
 
@@ -13,6 +18,12 @@ u64 timer_get();
 
 void user_init(void *func);
 void program_frame();
+
+static u32 next_pid = 1;
+static process_t *current_process;
+static process_t shell_process;
+
+static i32 assign_pid(process_t *proc);
 
 
 void kernel_msg(char *str_nt) {
@@ -74,6 +85,11 @@ void kernel_init() {
     kernel_init_msg();
     kernel_init_interrupts();
 
+    if (assign_pid(&shell_process) != 0) {
+        kernel_msg("[kernel] Failed to assign shell PID\n");
+        return;
+    }
+    current_process = &shell_process;
     user_init((void *) user_init_frame);
 
     // no-return
@@ -123,8 +139,16 @@ void kernel_scall_fini() {
 }
 
 o5ret_t kernel_scall_pid() {
-    kernel_msg("[kernel:scall_pid]\n");
-    o5ret_t ret = { .status = O5_SUCCESS, .value = kernel_id_hart };
-    return ret;
+    if(!current_process) {
+        return (o5ret_t) { .status = -1, .value = 0 };
+    }
+    return (o5ret_t) { .status = O5_SUCCESS, .value = current_process->pid };
 }
 
+static i32 assign_pid(process_t * proc) {
+    if(next_pid > 0x7fffffffU) {
+        return -1; // PID overflow
+    }
+    proc->pid = (i32)next_pid++;
+    return 0;
+}
