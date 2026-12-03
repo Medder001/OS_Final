@@ -27,3 +27,11 @@ o5ret_t o5_info() {
 o5ret_t o5_pid() {
     return o5_call(0, 0, 0, 0, 0, 0, 0, O5_CALL_PID);
 }
+
+o5ret_t o5_exit() {
+    return o5_call(0, 0, 0, 0, 0, 0, 0, O5_CALL_EXIT);
+}
+
+o5ret_t o5_yield() {
+    return o5_call(0, 0, 0, 0, 0, 0, 0, O5_CALL_YIELD);
+}

@@ -17,9 +17,10 @@ i32 pid(void){
     return ret.status == O5_SUCCESS ? (i32) ret.value : -1;
 }
 
-void exit(){
+void exit(void){
+    o5_exit();
 }
 
-void yield(){
-
+void yield(void){
+    o5_yield();
 }

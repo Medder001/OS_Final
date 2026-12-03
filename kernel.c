@@ -49,7 +49,7 @@ static i32 start_process(process_t *proc, void (*entry)(void), u32 stack_top) {
     }
     proc->pid = next_pid++;
     proc->frame.pc = (u32)entry;
-    proc->frame.regs[1] = (u32)o5_fini;
+    proc->frame.regs[1] = (u32)o5_exit;
     proc->frame.regs[2] = stack_top;
     proc->frame.status = (1u << 5) | (1u << 13); // SPIE, initial FP state
     if (current_process) {
@@ -132,11 +132,9 @@ void kernel_init_msg() {
 
 
 // note: executed in USER MODE
-void user_init_frame() {
+void user_init_frame(void) {
     user_shell();
-    o5_fini();
-
-    // no-return
+    // User shell will eventually call o5_exit to terminate the process.
 }
 
 
@@ -196,6 +194,24 @@ void kernel_scall_fini() {
     // no-return
 }
 
+static trap_frame_t *kernel_scall_exit(void) {
+    process_t *exiting = current_process;
+    if(exiting->next == exiting){
+        kernel_scall_fini();
+        for(;;);
+    }
+
+    process_t *prev = exiting->next;
+    while(prev->next != exiting){
+        prev = prev->next;
+    }
+    prev->next = exiting->next;
+    exiting->next = 0;
+    current_process = exiting->next;
+    schedule_next();
+    return &current_process->frame;
+}
+
 o5ret_t kernel_scall_pid() {
     if(!current_process) {
         return (o5ret_t) { .status = -1, .value = 0 };
@@ -250,6 +266,9 @@ trap_frame_t *kernel_user_trap(u32 cause) {
         break;
     case O5_MAGIC | O5_CALL_FINI:
         kernel_scall_fini();
+        break;
+    case O5_MAGIC | O5_CALL_EXIT:
+        kernel_scall_exit();
         break;
     default:
         if (raw_console) {

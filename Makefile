@@ -1,4 +1,5 @@
 CC := riscv64-unknown-elf-gcc
+CC += -fno-builtin-exit
 AS := riscv64-unknown-elf-as
 LD := riscv64-unknown-elf-ld
 QEMU := qemu-system-riscv32
