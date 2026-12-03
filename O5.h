@@ -13,6 +13,8 @@
 #define O5_CALL_WRITE     0x1B
 #define O5_CALL_INFO      0x2A
 #define O5_CALL_PID       0x2B
+#define O5_CALL_EXIT      0x2C
+#define O5_CALL_YIELD     0x2D
 
 struct o5ret {
     isize status;
@@ -25,3 +27,5 @@ o5ret_t o5_read(u32 port, u32 num_bytes, u8 *ptr_bytes);
 o5ret_t o5_write(u32 port, u32 num_bytes, u8 *ptr_bytes);
 o5ret_t o5_info();
 o5ret_t o5_pid();
+o5ret_t o5_exit();
+o5ret_t o5_yield();
