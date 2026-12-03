@@ -1,5 +1,3 @@
-//#include <stdio.h>
-//Add definitions here
 #define MAX_COUNT 1000000000
 #define PRINT_CHECK 1000
 #define YIELD_CHECK 100000
