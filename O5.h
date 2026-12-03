@@ -2,6 +2,7 @@
 
 #include "common.h"
 
+#define O5_MAGIC 0x08050000u
 #define O5_SUCCESS 0
 
 #define O5_IN	0
