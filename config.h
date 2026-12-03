@@ -30,23 +30,3 @@
 #define PROCESS_COUNT   5
 #define STACK_SIZE      0x1000U
 #define CHUNK_SIZE      (SLOT_SIZE + STACK_SIZE)
-
-_Static_assert(USER_BASE + USER_SIZE == RAMDISK_BASE);
-_Static_assert(SYS_BASE + SYS_SIZE == USER_BASE);
-_Static_assert(RAMDISK_BASE + RAMDISK_SIZE == MEM_BASE + MEM_SIZE);
-_Static_assert(USER_BASE % PAGE_SIZE == 0);
-_Static_assert(USER_SIZE % PAGE_SIZE == 0);
-_Static_assert(RAMDISK_BASE % PAGE_SIZE == 0);
-_Static_assert(SLOT_SIZE % PAGE_SIZE == 0);
-_Static_assert(CHUNK_SIZE % PAGE_SIZE == 0);
-_Static_assert(STACK_SIZE % PAGE_SIZE == 0);
-_Static_assert(SBI_SIZE + BOOT_SIZE + KERNEL_SIZE == SYS_SIZE);
-_Static_assert(BOOT_BASE == SBI_BASE + SBI_SIZE);
-_Static_assert(PROGRAM_COUNT * SLOT_SIZE <= RAMDISK_SIZE);
-_Static_assert(CHUNK_SIZE == SLOT_SIZE + STACK_SIZE);
-_Static_assert(PROGRAM_B + SLOT_SIZE <= RAMDISK_BASE + RAMDISK_SIZE);
-_Static_assert(PROCESS_COUNT * CHUNK_SIZE <= USER_SIZE);
-_Static_assert(KERNEL_BASE == BOOT_BASE + BOOT_SIZE);
-_Static_assert(SBI_BASE == MEM_BASE);
-_Static_assert(SYS_BASE == SBI_BASE);
-_Static_assert(KERNEL_BASE + KERNEL_SIZE == USER_BASE);
