@@ -4,16 +4,101 @@
 #include "shell.h"
 #include "O5.h"
 
+// Layout shared with user_trap and restore_user in boot.s.
+typedef struct {
+    u32 regs[32];
+    u32 pc;
+    u32 status;
+    u64 fp[32];
+    u32 fcsr;
+} trap_frame_t;
+
+typedef struct process {
+    trap_frame_t frame;
+    i32 pid;
+    struct process *next;
+    struct process *next_waiter;
+    int blocked;
+} process_t;
+
+typedef struct {
+    process_t *owner;
+    process_t *first;
+    process_t *last;
+} mutex_t;
+
 usize kernel_id_hart = 0;
 usize kernel_ptr_dtb = 0;
 
-void interrupts_enable();
-void interrupts_timer_enable();
-u64 timer_get();
+u64 timer_get(void);
+void user_init(trap_frame_t *frame);
 
-void user_init(void *func);
-void program_frame();
+static process_t *current_process;
+static process_t shell_process;
+static u32 next_pid = 1;
+static mutex_t console_mutex;
+static u32 console_written;
+#define O5_WRITE_RETRY 1
+#define CONSOLE_WRITE_CHUNK 64u
+#define TIME_SLICE_TICKS 100000u
 
+// Called at boot with a fresh process record and a 16-byte aligned stack.
+static i32 start_process(process_t *proc, void (*entry)(void), u32 stack_top) {
+    if (next_pid > 0x7fffffffU) {
+        return -1;
+    }
+    proc->pid = next_pid++;
+    proc->frame.pc = (u32)entry;
+    proc->frame.regs[1] = (u32)o5_fini;
+    proc->frame.regs[2] = stack_top;
+    proc->frame.status = (1u << 5) | (1u << 13); // SPIE, initial FP state
+    if (current_process) {
+        proc->next = current_process->next;
+        current_process->next = proc;
+    } else {
+        proc->next = proc;
+        current_process = proc;
+    }
+    return 0;
+}
+
+// With a single console mutex, its owner always remains runnable.
+static void schedule_next(void) {
+    do {
+        current_process = current_process->next;
+    } while (current_process->blocked);
+}
+
+// All changes to the mutex and runnable state happen inside a trap on
+// one hart. Returning zero suspends the syscall at its original ecall.
+static int mutex_acquire(mutex_t *mutex) {
+    if (!mutex->owner || mutex->owner == current_process) {
+        mutex->owner = current_process;
+        return 1;
+    }
+
+    current_process->blocked = 1;
+    if (mutex->last) {
+        mutex->last->next_waiter = current_process;
+    } else {
+        mutex->first = current_process;
+    }
+    mutex->last = current_process;
+    return 0;
+}
+
+static void mutex_release(mutex_t *mutex) {
+    process_t *next = mutex->first;
+    mutex->owner = next;
+    if (next) {
+        mutex->first = next->next_waiter;
+        if (!mutex->first) {
+            mutex->last = 0;
+        }
+        next->next_waiter = 0;
+        next->blocked = 0;
+    }
+}
 
 void kernel_msg(char *str_nt) {
     isize len = chars_len(str_nt);
@@ -46,20 +131,6 @@ void kernel_init_msg() {
 }
 
 
-void kernel_init_interrupts() {
-
-    kernel_msg("enable interrupts\n");
-    interrupts_enable();
-
-    u64 dt = 0x00100000; // about a second
-    u64 t0 = timer_get();
-    u64 t1 = t0 + 3*dt;
-
-    sbi_set_timer(t1);
-    // interrupts_timer_enable();
-}
-
-
 // note: executed in USER MODE
 void user_init_frame() {
     user_shell();
@@ -72,27 +143,16 @@ void user_init_frame() {
 void kernel_init() {
 
     kernel_init_msg();
-    kernel_init_interrupts();
 
-    user_init((void *) user_init_frame);
+    if (start_process(&shell_process, user_init_frame, 0x81000000) != 0) {
+        kernel_msg("[kernel] Failed to assign shell PID\n");
+        return;
+    }
+    sbi_set_timer(timer_get() + TIME_SLICE_TICKS);
+    user_init(&current_process->frame);
 
     // no-return
 }
-
-u64 kernel_timeout_n = 0;
-
-void kernel_timeout() {
-    // kernel_msg("\n[kernel:timeout]\n");
-    kernel_timeout_n += 1;
-
-    u64 dt = 0x00100000; // about a second
-    u64 t0 = timer_get();
-    u64 t1 = t0 + 3*dt;
-
-    sbi_set_timer(t1);
-    interrupts_timer_enable();
-}
-
 
 o5ret_t kernel_scall_read(u32 port, u32 num_bytes, u8 *ptr_bytes) {
     // kernel_msg("[kernel_scall_read]\n");
@@ -101,10 +161,24 @@ o5ret_t kernel_scall_read(u32 port, u32 num_bytes, u8 *ptr_bytes) {
     return ret;
 }
 
-o5ret_t kernel_scall_write(u32 port, u32 num_bytes, u8 *ptr_bytes) {
-    // kernel_msg("[kernel:scall_write]\n");
-    sbi_debug_console_write(num_bytes, (u32) ptr_bytes, 0);
-    o5ret_t ret = { .status = O5_SUCCESS, .value = 42 };
+static o5ret_t kernel_scall_write(u32 port, u32 num_bytes, u8 *ptr_bytes) {
+    if (num_bytes == 0) {
+        return (o5ret_t){ O5_SUCCESS, 0 };
+    }
+    u32 remaining = num_bytes - console_written;
+    // Bound time spent in a single trap so long writes can be preempted.
+    u32 chunk = remaining < CONSOLE_WRITE_CHUNK ? remaining : CONSOLE_WRITE_CHUNK;
+    sbiret_t result = sbi_debug_console_write(chunk,
+        (u32)(ptr_bytes + console_written), 0);
+    if (result.error == SBI_SUCCESS) {
+        console_written += result.value;
+        if (console_written < num_bytes) {
+            return (o5ret_t){ O5_WRITE_RETRY, 0 };
+        }
+    }
+
+    o5ret_t ret = { console_written ? O5_SUCCESS : result.error, console_written };
+    console_written = 0;
     return ret;
 }
 
@@ -122,3 +196,74 @@ void kernel_scall_fini() {
     // no-return
 }
 
+o5ret_t kernel_scall_pid() {
+    if(!current_process) {
+        return (o5ret_t) { .status = -1, .value = 0 };
+    }
+    return (o5ret_t) { .status = O5_SUCCESS, .value = current_process->pid };
+}
+
+// Keeping the saved PC on the ecall lets a woken process resume the
+// original request with all of its arguments intact.
+trap_frame_t *kernel_user_trap(u32 cause) {
+    trap_frame_t *frame = &current_process->frame;
+    if (cause == 0x80000005u) {
+        sbi_set_timer(timer_get() + TIME_SLICE_TICKS);
+        schedule_next();
+        return &current_process->frame;
+    }
+    if (cause != 8) {
+        if (!(cause & 0x80000000u)) {
+            frame->pc += 4;
+        }
+        return frame;
+    }
+
+    u32 *args = &frame->regs[10];
+    u32 call = args[7];
+    int raw_console = call == 0x4442434eu;
+    int output = (raw_console && args[6] != 1)
+        || call == (O5_MAGIC | O5_CALL_WRITE)
+        || call == (O5_MAGIC | O5_CALL_INFO)
+        || call == (O5_MAGIC | O5_CALL_FINI);
+    if (output && !mutex_acquire(&console_mutex)) {
+        schedule_next();
+        return &current_process->frame;
+    }
+
+    o5ret_t ret = { SBI_ERR_NOT_SUPPORTED, 0 };
+    switch (call) {
+    case O5_MAGIC | O5_CALL_WRITE:
+        ret = kernel_scall_write(args[0], args[1], (u8 *)args[2]);
+        if (ret.status == O5_WRITE_RETRY) {
+            return frame;
+        }
+        break;
+    case O5_MAGIC | O5_CALL_READ:
+        ret = kernel_scall_read(args[0], args[1], (u8 *)args[2]);
+        break;
+    case O5_MAGIC | O5_CALL_PID:
+        ret = kernel_scall_pid();
+        break;
+    case O5_MAGIC | O5_CALL_INFO:
+        ret = kernel_scall_info();
+        break;
+    case O5_MAGIC | O5_CALL_FINI:
+        kernel_scall_fini();
+        break;
+    default:
+        if (raw_console) {
+            sbiret_t raw = sbi_ecall(args[0], args[1], args[2], args[3],
+                args[4], args[5], args[6], call);
+            ret = (o5ret_t){ raw.error, raw.value };
+        }
+        break;
+    }
+    if (output) {
+        mutex_release(&console_mutex);
+    }
+    args[0] = ret.status;
+    args[1] = ret.value;
+    frame->pc += 4;
+    return frame;
+}

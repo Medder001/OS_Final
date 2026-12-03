@@ -1,12 +1,11 @@
 #include "io.h"
+#include "calls.h"
 
 #include "strings.h"
 #include "O5.h"
 
 i32 write_chars(char *cs) {
-    isize len = chars_len(cs);
-    o5ret_t ret = o5_write(O5_IN, len, cs);
-	return ret.value;
+    return write(cs);
 }
 
 i32 read_char(char *ptr_c) {
@@ -36,8 +35,8 @@ i32 read_char_poll(char *ptr_c) {
 
 
 i32 write_bstr(BStr *bstr) {
-	o5ret_t ret = o5_write(O5_IN, bstr->len, bstr->bytes);
-	return ret.value;
+	o5ret_t ret = o5_write(O5_OUT, bstr->len, bstr->bytes);
+	return ret.status == O5_SUCCESS ? ret.value : IO_ERROR;
 }
 
 
