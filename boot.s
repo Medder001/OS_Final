@@ -1,17 +1,24 @@
-    .section .text
+    .section .text.boot
     .global _start
 _start:
     csrci sstatus, 2      # Enable scheduling only on return to user mode.
-    la t0, kernel_id_hart
-    sw a0, 0(t0)
-    la t0, kernel_ptr_dtb
-    sw a1, 0(t0)
-    li sp, 0x80800000
+    la t0, __bss_start
+    la t0, __bss_end
+1:  bgeu t0, t1, 2f
+    sw   zero, 0(t0)
+    addi t0, t0, 4
+    j    1b
+2:  la   t0, kernel_id_hart
+    sw   a0, 0(t0)
+    la   t0, kernel_ptr_dtb
+    sw   a1, 0(t0)
+    la   sp, __kstack_top
     call kernel_init
-1:  j 1b
-
+3:  j    3b
+    .text
     .global sbi_ecall
     .global o5_ecall
+
 sbi_ecall:
 o5_ecall:
     ecall
@@ -57,7 +64,7 @@ user_trap:
     sw t0, 392(sp)
 1:
     csrr a0, scause
-    li sp, 0x80400000
+    la sp, __kstack_top
     call kernel_user_trap
 
 # a0 points to the selected process's saved frame.
