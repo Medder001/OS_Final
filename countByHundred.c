@@ -18,9 +18,5 @@ void _start(void){
 			//yield();
 		}
 	}
-	while(1 < 2) {
-		
-	}
-	//TODO: Uncomment proceeding line when exit is decided.
-	//exit();
+	exit();
 }
