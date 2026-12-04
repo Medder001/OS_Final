@@ -3,6 +3,7 @@
 #include "strings.h"
 #include "shell.h"
 #include "O5.h"
+#include "config.h"
 
 // Layout shared with user_trap and restore_user in boot.s.
 typedef struct {
@@ -30,35 +31,38 @@ typedef struct {
 usize kernel_id_hart = 0;
 usize kernel_ptr_dtb = 0;
 
-u64 timer_get(void);
-void user_init(trap_frame_t *frame);
-
 static process_t *current_process;
-static process_t shell_process;
+static process_t procs[PROCESS_COUNT];
 static u32 next_pid = 1;
 static mutex_t console_mutex;
 static u32 console_written;
 #define O5_WRITE_RETRY 1
 #define CONSOLE_WRITE_CHUNK 64u
-#define TIME_SLICE_TICKS 100000u
+#define TIME_SLICE_TICKS 1000000u
+
+u64 timer_get(void);
+void user_init(trap_frame_t *frame);
 
 // Called at boot with a fresh process record and a 16-byte aligned stack.
-static i32 start_process(process_t *proc, void (*entry)(void), u32 stack_top) {
-    if (next_pid > 0x7fffffffU) {
-        return -1;
-    }
-    proc->pid = next_pid++;
-    proc->frame.pc = (u32)entry;
-    proc->frame.regs[1] = (u32)o5_exit;
-    proc->frame.regs[2] = stack_top;
-    proc->frame.status = (1u << 5) | (1u << 13); // SPIE, initial FP state
+static i32 start_process(process_t *proc, u32 prog, u32 base) {
+    memcpy((void *)base, (void *)prog, SLOT_SIZE);
+    for (u32 i = 0; i < sizeof(proc->frame); i++) ((u8 *)&proc->frame)[i] = 0;
+    proc->pid = next_pid++; 
+    proc->frame.pc = base; 
+    proc->frame.regs[2] = base + CHUNK_SIZE;
+    proc->frame.status = 0;
     if (current_process) {
-        proc->next = current_process->next;
-        current_process->next = proc;
+        process_t *tail = current_process;
+        while (tail->next != current_process) {
+            tail = tail->next;
+            tail->next = proc;
+            proc->next = current_process;
+        }
     } else {
         proc->next = proc;
         current_process = proc;
     }
+    __asm__ volatile("fence.i"); // Ensure instruction cache is updated after copying program into memory
     return 0;
 }
 
@@ -142,14 +146,14 @@ void kernel_init() {
 
     kernel_init_msg();
 
-    if (start_process(&shell_process, user_init_frame, 0x81000000) != 0) {
-        kernel_msg("[kernel] Failed to assign shell PID\n");
-        return;
+    for (int i = 0; i < PROCESS_COUNT; i++) {
+        if (start_process(&procs[i], (i % 2) ? PROGRAM_B : PROGRAM_A, USER_BASE + i * CHUNK_SIZE) != 0) {
+            kernel_msg("[kernel] Failed to create process ");
+            return;
+        }
     }
     sbi_set_timer(timer_get() + TIME_SLICE_TICKS);
     user_init(&current_process->frame);
-
-    // no-return
 }
 
 o5ret_t kernel_scall_read(u32 port, u32 num_bytes, u8 *ptr_bytes) {

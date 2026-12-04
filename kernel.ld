@@ -9,11 +9,15 @@ SECTIONS
 {
   /* Hard drive at 64 MiB */
     .app1 0x84000000 : {
-        KEEP(*(.app1))
+        KEEP(progA.o(.text.entry))
+        progA.o(.text .text.*)
+        progA.o(.rodata .rodata.* .srodata .srodata.*)
     } > pmem_disk
 
     .app2 0x84010000 : {
-        KEEP(*(.app2))
+        KEEP(progB.o(.text.entry))
+        progB.o(.text .text.*)
+        progB.o(.rodata .rodata.* .srodata .srodata.*)
     } > pmem_disk
 
     .kern_text : ALIGN(4) {

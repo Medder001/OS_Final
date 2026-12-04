@@ -25,6 +25,8 @@ compile: $(FILES_H) $(FILES_C)
 	$(CC) -std=$(C_STD) -march=$(ARCH) -mabi=$(ABI) -c -o io.o io.c
 	$(CC) -std=$(C_STD) -march=$(ARCH) -mabi=$(ABI) -c -o shell.o shell.c
 	$(CC) -std=$(C_STD) -march=$(ARCH) -mabi=$(ABI) -c -o calls.o calls.c
+	$(CC) -std=$(C_STD) -march=$(ARCH) -mabi=$(ABI) -c -o progA.o progA.c
+	$(CC) -std=$(C_STD) -march=$(ARCH) -mabi=$(ABI) -c -o progB.o progB.c
 
 assemble: boot.s
 	$(AS) -march=$(ARCH) -mabi=ilp32 -o boot.o boot.s

@@ -309,10 +309,9 @@ BStr* BStrBuf64_bstr(BStrBuf64 *buf) {
 }
 
 // HACK: necessary because GCC compiler generates implicit calls to memcpy!
-#define size_t isize
-void* memcpy(void* dst, const void* src, size_t n) {
-	char* d = (char*) dst;
-	const char* s = (const char*) src;
+void* memcpy(void* dst, const void* src, usize n) {
+	u8 *d = (u8*) dst;
+	const u8* s = (const u8*) src;
 	while (n > 0) {
 		*d++ = *s++;
 		n -= 1;

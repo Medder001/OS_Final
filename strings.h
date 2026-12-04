@@ -31,6 +31,7 @@
 #define FMT_SHOW_SEP8 (FMT_SHOW_SEP | FMT_SEP8)
 #define FMT_SHOW_SEP16 (FMT_SHOW_SEP | FMT_SEP16)
 
+void* memcpy(void *dst, const void *src, usize n);
 
 isize chars_len(char *cs);
 isize chars_reverse(char *cs);
