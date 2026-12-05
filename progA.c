@@ -1,21 +1,29 @@
-#include "calls.h"
+#include "ulib.h"
 #define MAX_COUNT 1000000000
 #define YIELD_CHECK 100000
 #define PRINT_CHECK 1000
+#define STEP 100
 
 __attribute__((section(".text.entry")))
 void progA_entry(void){
-	// TODO: Decide how the timer interupt should work here
-	volatile int currCount = 0;
-	char * msg = "%i is divisible by 1000";
-	while(currCount < MAX_COUNT){
-		currCount = currCount + 100;
-		if((currCount % PRINT_CHECK) == 0){
-			write(msg);
+	volatile i32 currCount = 0;
+	const i32 ID = pid();
+	char line[64];
+	char num[12];
+
+	while(currCount < MAX_COUNT) {
+		currCount = currCount + STEP;
+		if ((currCount % PRINT_CHECK) == 0) {
+			u32 pos = 0;
+			u_append(line, sizeof line, &pos, "[PID ");
+			u_append(line, sizeof line, &pos, u_itoa(ID, num));
+			u_append(line, sizeof line, &pos, "] count = ");
+			u_append(line, sizeof line, &pos, u_itoa(currCount, num));
+			u_append(line, sizeof line, &pos, "\n");
+			write(line);
 		}
-		if((currCount % YIELD_CHECK) == 0){
-			// TODO: Decide how to yield in a process
-			//yield();
+		if ((currCount % YIELD_CHECK) == 0) {
+			//yield(); //enable after a few more fixes
 		}
 	}
 	exit();
