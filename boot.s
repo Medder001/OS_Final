@@ -3,7 +3,7 @@
 _start:
     csrci sstatus, 2      # Enable scheduling only on return to user mode.
     la t0, __bss_start
-    la t0, __bss_end
+    la t1, __bss_end      # Was: la t0, __bss_end
 1:  bgeu t0, t1, 2f
     sw   zero, 0(t0)
     addi t0, t0, 4
