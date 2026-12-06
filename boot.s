@@ -64,6 +64,7 @@ user_trap:
     sw t0, 392(sp)
 1:
     csrr a0, scause
+    csrr a1, stval
     la sp, __kstack_top
     call kernel_user_trap
 

@@ -39,13 +39,20 @@ static u32 console_written;
 #define O5_WRITE_RETRY 1
 #define CONSOLE_WRITE_CHUNK 64u
 #define TIME_SLICE_TICKS 1000000u
+#define SCAUSE_INTERRUPT 0x80000000u
+#define SCAUSE_S_TIMER   (SCAUSE_INTERRUPT | 5u)
+#define SCAUSE_U_ECALL 8u
 // Remove these later
 extern u8 __bss_start[];
 extern u8 __bss_end[];
+static void kernel_boot_check(void);
+
+// Prototype methods used in this file earlier than implementation
+void kernel_msg(char *msg);
+
 
 u64 timer_get(void);
 void user_init(trap_frame_t *frame);
-static void kernel_boot_check(void);
 
 // TODO: Ask M if this was her process or if I just added PID to it - E
 // Called at boot with a fresh process record and a 16-byte aligned stack.
@@ -76,6 +83,61 @@ static void schedule_next(void) {
     do {
         current_process = current_process->next;
     } while (current_process->blocked);
+}
+
+// Every context switch gives the next process a chance to run with a full time slice
+// This ensures fair CPU time distribution among all processes.
+static trap_frame_t *switch_to_next(void) {
+    sbi_set_timer(timer_get() + TIME_SLICE_TICKS);
+    schedule_next();
+    return &current_process->frame;
+}
+
+static void kernel_msg_hex(char *label, u32 value){
+    char ch_buf[24];
+    kernel_msg(label);
+    u32_to_chars_fmt(value, ch_buf, sizeof ch_buf, FMT_SHOW_HEX);
+    kernel_msg(ch_buf);
+    kernel_msg("\n");
+}
+
+static char *trap_cause_name(u32 cause) {
+    switch (cause) {
+    case 0:  return "instruction address misaligned";
+    case 1:  return "instruction access fault";
+    case 2:  return "illegal instruction";
+    case 3:  return "breakpoint";
+    case 4:  return "load address misaligned";
+    case 5:  return "load access fault";
+    case 6:  return "store address misaligned";
+    case 7:  return "store access fault";
+    case 12: return "instruction page fault";
+    case 13: return "load page fault";
+    case 15: return "store page fault";
+    default: return "unknown exception";
+    }
+}
+
+static void kernel_report_fault(u32 cause, u32 tval) {
+    char cbuf[12];
+    i32_to_chars(current_process->pid, cbuf, sizeof cbuf);
+    kernel_msg("[kernel] pid ");
+    kernel_msg(cbuf);
+    kernel_msg(" fault: ");
+    kernel_msg(trap_cause_name(cause));
+    kernel_msg("\n");
+    kernel_msg_hex("  scause = ", cause);
+    kernel_msg_hex("  sepc   = ", current_process->frame.pc);
+    kernel_msg_hex("  stval  = ", tval);
+}
+
+void kernel_panic(u32 cause, u32 epc, u32 tval) {
+    kernel_msg("[kernel] PANIC: unexpected trap\n");
+    kernel_msg_hex("  scause = ", cause);
+    kernel_msg_hex("  sepc   = ", epc);
+    kernel_msg_hex("  stval  = ", tval);
+    sbi_system_reset(SBI_SRST_TYPE_SHUTDOWN, SBI_SRST_REASON_NONE);
+    for(;;);
 }
 
 // All changes to the mutex and runnable state happen inside a trap on
@@ -213,6 +275,13 @@ static trap_frame_t *kernel_scall_exit(void) {
     kernel_msg(char_buff);
     kernel_msg(" exiting\n");
 
+    // Defensive: the mutex owner is normally parked on its write ecall and
+    // can't exit or fault, but never leave the console orphaned.
+    if (console_mutex.owner == exiting) {
+        console_written = 0;
+        mutex_release(&console_mutex);
+    }
+
     if(exiting->next == exiting){
         kernel_scall_fini();
         for(;;);
@@ -227,8 +296,7 @@ static trap_frame_t *kernel_scall_exit(void) {
     exiting->next = 0;
 
     current_process = prev;
-    schedule_next();
-    return &current_process->frame;
+    return switch_to_next();
 }
 
 o5ret_t kernel_scall_pid() {
@@ -240,18 +308,21 @@ o5ret_t kernel_scall_pid() {
 
 // Keeping the saved PC on the ecall lets a woken process resume the
 // original request with all of its arguments intact.
-trap_frame_t *kernel_user_trap(u32 cause) {
+trap_frame_t *kernel_user_trap(u32 cause, u32 tval) {
     trap_frame_t *frame = &current_process->frame;
-    if (cause == 0x80000005u) {
-        sbi_set_timer(timer_get() + TIME_SLICE_TICKS);
-        schedule_next();
-        return &current_process->frame;
-    }
-    if (cause != 8) {
-        if (!(cause & 0x80000000u)) {
-            frame->pc += 4;
+
+    if (cause & SCAUSE_INTERRUPT) {
+        if (cause == SCAUSE_S_TIMER) {
+            return switch_to_next();
         }
-        return frame;
+        // Only STIE is enabled in sie; anything else means the setup is wrong.
+        kernel_panic(cause, frame->pc, tval);
+    }
+
+    if (cause != SCAUSE_U_ECALL) {
+        // The process caused this. Report it and kill it; never resume it.
+        kernel_report_fault(cause, tval);
+        return kernel_scall_exit();
     }
 
     u32 *args = &frame->regs[10];
@@ -262,8 +333,8 @@ trap_frame_t *kernel_user_trap(u32 cause) {
         || call == (O5_MAGIC | O5_CALL_INFO)
         || call == (O5_MAGIC | O5_CALL_FINI);
     if (output && !mutex_acquire(&console_mutex)) {
-        schedule_next();
-        return &current_process->frame;
+        // Blocked: pc stays on the ecall, so the call retries once woken.
+        return switch_to_next();
     }
 
     o5ret_t ret = { SBI_ERR_NOT_SUPPORTED, 0 };
@@ -288,6 +359,13 @@ trap_frame_t *kernel_user_trap(u32 cause) {
         break;
     case O5_MAGIC | O5_CALL_EXIT:
         return kernel_scall_exit();
+    case O5_MAGIC | O5_CALL_YIELD:
+        // Finish the yielder's syscall before switching away from it.
+        // frame and args still point at the yielder's saved state.
+        args[0] = O5_SUCCESS;
+        args[1] = 0;
+        frame->pc += 4;
+        return switch_to_next();
     default:
         if (raw_console) {
             sbiret_t raw = sbi_ecall(args[0], args[1], args[2], args[3],
@@ -305,13 +383,7 @@ trap_frame_t *kernel_user_trap(u32 cause) {
     return frame;
 }
 
-static void kernel_msg_hex(char *label, u32 value){
-    char ch_buf[24];
-    kernel_msg(label);
-    u32_to_chars_fmt(value, ch_buf, sizeof ch_buf, FMT_SHOW_HEX);
-    kernel_msg(ch_buf);
-    kernel_msg("\n");
-}
+
 
 // Debug functions to check bounds and that the RAM disk survived boot.
 static void kernel_boot_check(void) {
