@@ -39,10 +39,15 @@ static u32 console_written;
 #define O5_WRITE_RETRY 1
 #define CONSOLE_WRITE_CHUNK 64u
 #define TIME_SLICE_TICKS 1000000u
+// Remove these later
+extern u8 __bss_start[];
+extern u8 __bss_end[];
 
 u64 timer_get(void);
 void user_init(trap_frame_t *frame);
+static void kernel_boot_check(void);
 
+// TODO: Ask M if this was her process or if I just added PID to it - E
 // Called at boot with a fresh process record and a 16-byte aligned stack.
 static i32 start_process(process_t *proc, u32 prog, u32 base) {
     memcpy((void *)base, (void *)prog, SLOT_SIZE);
@@ -145,6 +150,7 @@ void user_init_frame(void) {
 void kernel_init() {
 
     kernel_init_msg();
+    kernel_boot_check(); // Temporary boot check for debugging
 
     for (int i = 0; i < PROCESS_COUNT; i++) {
         if (start_process(&procs[i], (i % 2) ? PROGRAM_B : PROGRAM_A, USER_BASE + i * CHUNK_SIZE) != 0) {
@@ -200,18 +206,27 @@ void kernel_scall_fini() {
 
 static trap_frame_t *kernel_scall_exit(void) {
     process_t *exiting = current_process;
+    
+    char char_buff[12];
+    i32_to_chars(exiting->pid, char_buff, sizeof char_buff);
+    kernel_msg("[kernel] pid ");
+    kernel_msg(char_buff);
+    kernel_msg(" exiting\n");
+
     if(exiting->next == exiting){
         kernel_scall_fini();
         for(;;);
     }
 
+    // Find the predecessor and unlink the exiting process from the list.
     process_t *prev = exiting->next;
     while(prev->next != exiting){
         prev = prev->next;
     }
     prev->next = exiting->next;
     exiting->next = 0;
-    current_process = exiting->next;
+
+    current_process = prev;
     schedule_next();
     return &current_process->frame;
 }
@@ -272,8 +287,7 @@ trap_frame_t *kernel_user_trap(u32 cause) {
         kernel_scall_fini();
         break;
     case O5_MAGIC | O5_CALL_EXIT:
-        kernel_scall_exit();
-        break;
+        return kernel_scall_exit();
     default:
         if (raw_console) {
             sbiret_t raw = sbi_ecall(args[0], args[1], args[2], args[3],
@@ -289,4 +303,21 @@ trap_frame_t *kernel_user_trap(u32 cause) {
     args[1] = ret.value;
     frame->pc += 4;
     return frame;
+}
+
+static void kernel_msg_hex(char *label, u32 value){
+    char ch_buf[24];
+    kernel_msg(label);
+    u32_to_chars_fmt(value, ch_buf, sizeof ch_buf, FMT_SHOW_HEX);
+    kernel_msg(ch_buf);
+    kernel_msg("\n");
+}
+
+// Debug functions to check bounds and that the RAM disk survived boot.
+static void kernel_boot_check(void) {
+    kernel_msg_hex(" bss_start = ", (u32) __bss_start);
+    kernel_msg_hex(" bss_end   = ", (u32) __bss_end);
+    kernel_msg_hex(" progA[0] = ", *(volatile u32 *) PROGRAM_A);
+    kernel_msg_hex(" progB[0] = ", *(volatile u32 *) PROGRAM_B);
+    kernel_msg("\n");
 }
