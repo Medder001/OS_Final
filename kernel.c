@@ -365,7 +365,8 @@ trap_frame_t *kernel_user_trap(u32 cause, u32 tval) {
         args[0] = O5_SUCCESS;
         args[1] = 0;
         frame->pc += 4;
-        return switch_to_next();
+        schedule_next();
+        return &current_process->frame;
     default:
         if (raw_console) {
             sbiret_t raw = sbi_ecall(args[0], args[1], args[2], args[3],

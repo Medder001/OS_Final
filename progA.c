@@ -15,7 +15,7 @@ void progA_entry(void){
 		currCount = currCount + STEP;
 		if ((currCount % PRINT_CHECK) == 0) {
 			u32 pos = 0;
-			u_append(line, sizeof line, &pos, "[PID ");
+			u_append(line, sizeof line, &pos, "[A PID ");
 			u_append(line, sizeof line, &pos, u_itoa(ID, num));
 			u_append(line, sizeof line, &pos, "] count = ");
 			u_append(line, sizeof line, &pos, u_itoa(currCount, num));
