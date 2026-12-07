@@ -1,5 +1,5 @@
 #include "ulib.h"
-#define MAX_COUNT 1000000000
+#define MAX_COUNT   2000000
 #define YIELD_CHECK 100000
 #define PRINT_CHECK 1000
 #define STEP 100
