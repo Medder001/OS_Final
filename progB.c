@@ -23,7 +23,7 @@ void progB_entry(void){
 			write(line);
 		}
 		if ((currCount % YIELD_CHECK) == 0) {
-			//yield(); //enable after a few more fixes
+			yield();
 		}
 	}
 	exit();

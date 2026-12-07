@@ -67,9 +67,9 @@ static i32 start_process(process_t *proc, u32 prog, u32 base) {
         process_t *tail = current_process;
         while (tail->next != current_process) {
             tail = tail->next;
-            tail->next = proc;
-            proc->next = current_process;
         }
+        tail->next = proc;
+        proc->next = current_process;
     } else {
         proc->next = proc;
         current_process = proc;

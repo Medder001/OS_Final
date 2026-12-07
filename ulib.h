@@ -73,7 +73,7 @@ static inline i32 pid(void) {
 }
 
 static inline void yield(void) {
-    u_ecall(0, 0, 0, O5_CALL_YIELD); // TODO: Actually implement this later
+    u_ecall(0, 0, 0, O5_CALL_YIELD);
 }
 
 __attribute__ ((noreturn)) static inline void exit(void) {
