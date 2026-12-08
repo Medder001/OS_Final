@@ -42,7 +42,6 @@ static u32 console_written;
 #define SCAUSE_INTERRUPT 0x80000000u
 #define SCAUSE_S_TIMER   (SCAUSE_INTERRUPT | 5u)
 #define SCAUSE_U_ECALL 8u
-// Remove these later
 extern u8 __bss_start[];
 extern u8 __bss_end[];
 static void kernel_boot_check(void);
@@ -54,7 +53,6 @@ void kernel_msg(char *msg);
 u64 timer_get(void);
 void user_init(trap_frame_t *frame);
 
-// TODO: Ask M if this was her process or if I just added PID to it - E
 // Called at boot with a fresh process record and a 16-byte aligned stack.
 static i32 start_process(process_t *proc, u32 prog, u32 base) {
     memcpy((void *)base, (void *)prog, SLOT_SIZE);

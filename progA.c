@@ -9,7 +9,7 @@ typedef struct {
 } a_work_t;
 
 // Trial division by odd divisors up to sqrt(n). Division-heavy and branchy,
-// with a cost that depends on n: a deliberately different profile from A.
+// with a cost that depends on n: a deliberately different profile from Bj.
 static u32 a_is_prime(u32 n) {
     if (n < 2u) return 0;
     if (n < 4u) return 1;            // 2 and 3
@@ -50,7 +50,7 @@ static void a_report(i32 id, u32 round, u32 end, u32 found) {
 
 __attribute__((section(".text.entry")))
 void progA_entry(void) {
-    a_work_t work;               // field-by-field init, same reason as in A
+    a_work_t work;               
     work.next = 2u;
     work.found = 0u;
     const i32 id = pid();
