@@ -1,8 +1,8 @@
 #include "ulib.h"
-#define MAX_COUNT   20000
-#define PRINT_CHECK 100
-#define YIELD_CHECK 1000
-#define STEP 100
+#define MAX_COUNT   50000000
+#define PRINT_CHECK 5000000
+#define YIELD_CHECK 1000000
+#define STEP 1
 
 __attribute__((section(".text.entry")))
 void progB_entry(void){
