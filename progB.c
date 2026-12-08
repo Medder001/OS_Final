@@ -1,7 +1,7 @@
 #include "ulib.h"
-#define MAX_COUNT   2000000
-#define PRINT_CHECK 1000
-#define YIELD_CHECK 100000
+#define MAX_COUNT   20000
+#define PRINT_CHECK 100
+#define YIELD_CHECK 1000
 #define STEP 100
 
 __attribute__((section(".text.entry")))
@@ -15,7 +15,7 @@ void progB_entry(void){
 		currCount = currCount + STEP;
 		if ((currCount % PRINT_CHECK) == 0) {
 			u32 pos = 0;
-			u_append(line, sizeof line, &pos, "[B PID ");
+			u_append(line, sizeof line, &pos, "[PID ");
 			u_append(line, sizeof line, &pos, u_itoa(ID, num));
 			u_append(line, sizeof line, &pos, "] count = ");
 			u_append(line, sizeof line, &pos, u_itoa(currCount, num));
